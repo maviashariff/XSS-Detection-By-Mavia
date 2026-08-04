@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>XSS Shield — Comments</title>
+    <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Rajdhani:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+        :root {
+            --bg:        #060a10;
+            --surface:   #0d1520;
+            --border:    #1a2d45;
+            --green:     #00ff88;
+            --cyan:      #00d4ff;
+            --red:       #ff3c5a;
+            --yellow:    #ffcc00;
+            --text:      #c8d8e8;
+            --muted:     #4a6070;
+            --font-mono: 'Share Tech Mono', monospace;
+            --font-ui:   'Rajdhani', sans-serif;
+        }
+        body {
+            background: var(--bg);
+            color: var(--text);
+            font-family: var(--font-ui);
+            font-size: 16px;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            background-image:
+                radial-gradient(ellipse 80% 50% at 50% -20%, rgba(0,212,255,0.08) 0%, transparent 60%),
+                repeating-linear-gradient(0deg, transparent, transparent 39px, rgba(0,255,136,0.03) 39px, rgba(0,255,136,0.03) 40px),
+                repeating-linear-gradient(90deg, transparent, transparent 39px, rgba(0,255,136,0.03) 39px, rgba(0,255,136,0.03) 40px);
+        }
+        body::before {
+            content: '';
+            position: fixed;
+            inset: 0;
+            background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,0.07) 2px, rgba(0,0,0,0.07) 4px);
+            pointer-events: none;
+            z-index: 9999;
+        }
+        nav {
+            background: rgba(13,21,32,0.95);
+            border-bottom: 1px solid var(--border);
+            padding: 0 2rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            height: 60px;
+            backdrop-filter: blur(10px);
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+        .nav-brand {
+            font-family: var(--font-mono);
+            font-size: 1.1rem;
+            color: var(--green);
+            text-decoration: none;
+            letter-spacing: 0.05em;
+            text-shadow: 0 0 10px rgba(0,255,136,0.5);
+        }
+        .nav-brand::before { content: '⬡ '; }
+        .nav-links { display: flex; align-items: center; gap: 1.5rem; }
+        .nav-links a {
+            font-family: var(--font-ui);
+            font-weight: 600;
+            font-size: 0.85rem;
+            color: var(--muted);
+            text-decoration: none;
+            letter-spacing: 0.1em;
+            text-transform: uppercase;
+            transition: color 0.2s;
+        }
+        .nav-links a:hover { color: var(--cyan); }
+        .attack-badge {
+            display: inline-flex; align-items: center; gap: 0.4rem;
+            background: rgba(255,60,90,0.15); border: 1px solid rgba(255,60,90,0.4);
+            border-radius: 20px; padding: 0.25rem 0.75rem;
+            font-family: var(--font-mono); font-size: 0.78rem; color: var(--red);
+        }
+        .pulse { width:7px; height:7px; background:var(--red); border-radius:50%; animation:pulse 1.4s infinite; }
+        @keyframes pulse {
+            0%,100% { box-shadow: 0 0 0 0 rgba(255,60,90,0.6); }
+            50%      { box-shadow: 0 0 0 5px rgba(255,60,90,0); }
+        }
+        main { flex:1; max-width:960px; width:100%; margin:0 auto; padding:3rem 1.5rem 2rem; }
+        .page-header { margin-bottom:2.5rem; }
+        .page-header .label { font-family:var(--font-mono); font-size:0.75rem; color:var(--cyan); letter-spacing:0.2em; text-transform:uppercase; margin-bottom:0.5rem; }
+        .page-header h1 { font-family:var(--font-ui); font-size:2.2rem; font-weight:700; color:#fff; }
+        .page-header h1 span { color: var(--green); }
+
+        .card { background:var(--surface); border:1px solid var(--border); border-radius:4px; padding:2rem; position:relative; overflow:hidden; }
+        .card::before { content:''; position:absolute; top:0; left:0; right:0; height:2px; background:linear-gradient(90deg, var(--green), var(--cyan)); }
+
+        /* Comment list */
+        .comment-list { display:flex; flex-direction:column; gap:0.75rem; }
+        .comment-item {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 1rem;
+            padding: 1rem 1.25rem;
+            background: rgba(0,0,0,0.3);
+            border: 1px solid var(--border);
+            border-radius: 3px;
+            transition: border-color 0.2s;
+        }
+        .comment-item:hover { border-color: var(--muted); }
+        .comment-icon {
+            font-family: var(--font-mono);
+            font-size: 0.8rem;
+            color: var(--green);
+            flex-shrink: 0;
+            margin-top: 0.1rem;
+        }
+        .comment-text {
+            flex: 1;
+            font-family: var(--font-mono);
+            font-size: 0.88rem;
+            color: var(--text);
+            word-break: break-all;
+            line-height: 1.5;
+        }
+        .comment-actions { flex-shrink: 0; }
+        .empty-state {
+            text-align: center;
+            padding: 3rem 1rem;
+            font-family: var(--font-mono);
+            color: var(--muted);
+        }
+        .empty-state .big { font-size: 2.5rem; margin-bottom: 1rem; }
+
+        /* Buttons */
+        .btn {
+            display: inline-flex; align-items: center; gap: 0.4rem;
+            padding: 0.65rem 1.5rem; border-radius: 3px;
+            font-family: var(--font-ui); font-size: 0.9rem;
+            font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase;
+            cursor: pointer; border: none; text-decoration: none;
+            transition: all 0.2s;
+        }
+        .btn-primary { background: linear-gradient(135deg, #00cc6a, #00b55a); color: #000; box-shadow: 0 0 20px rgba(0,255,136,0.2); }
+        .btn-primary:hover { box-shadow: 0 0 30px rgba(0,255,136,0.4); transform: translateY(-1px); }
+        .btn-danger { background:transparent; color:var(--red); border:1px solid rgba(255,60,90,0.4); }
+        .btn-danger:hover { background:rgba(255,60,90,0.1); border-color:var(--red); }
+        .btn-ghost { background:transparent; color:var(--muted); border:1px solid var(--border); }
+        .btn-ghost:hover { color:var(--text); border-color:var(--text); }
+        .btn-sm { padding:0.35rem 0.75rem; font-size:0.75rem; }
+
+        /* Toast */
+        .toast-container { position:fixed; top:70px; right:1.5rem; z-index:1000; display:flex; flex-direction:column; gap:0.5rem; }
+        .toast {
+            display:flex; align-items:center; gap:0.75rem;
+            padding:0.85rem 1.25rem; border-radius:4px;
+            font-family:var(--font-mono); font-size:0.82rem;
+            min-width:280px; max-width:400px;
+            animation: slideIn 0.3s ease, fadeOut 0.4s ease 4s forwards;
+            box-shadow:0 4px 20px rgba(0,0,0,0.4);
+        }
+        .toast.success { background:rgba(0,255,136,0.12); border:1px solid rgba(0,255,136,0.4); color:var(--green); }
+        .toast.warning { background:rgba(255,204,0,0.12); border:1px solid rgba(255,204,0,0.4); color:var(--yellow); }
+        .toast.error   { background:rgba(255,60,90,0.12); border:1px solid rgba(255,60,90,0.4);  color:var(--red); }
+        @keyframes slideIn { from{transform:translateX(110%);opacity:0} to{transform:translateX(0);opacity:1} }
+        @keyframes fadeOut { from{opacity:1;transform:translateX(0)} to{opacity:0;transform:translateX(110%)} }
+
+        footer {
+            background: rgba(13,21,32,0.8); border-top: 1px solid var(--border);
+            padding: 1.2rem 2rem; display: flex; align-items: center;
+            justify-content: space-between; flex-wrap: wrap; gap: 0.5rem;
+        }
+        .footer-student { font-family:var(--font-mono); font-size:0.78rem; color:var(--muted); display:flex; align-items:center; gap:1rem; }
+        .footer-student strong { color:var(--cyan); }
+        .footer-student .reg { font-size:0.72rem; background:rgba(0,212,255,0.08); border:1px solid rgba(0,212,255,0.2); border-radius:3px; padding:0.1rem 0.5rem; color:var(--cyan); }
+        .footer-right { font-family:var(--font-mono); font-size:0.72rem; color:var(--muted); }
+        .footer-right span { color:var(--green); }
+
+        /* Confirmation modal */
+        .modal-overlay {
+            display: none;
+            position: fixed; inset: 0;
+            background: rgba(0,0,0,0.7);
+            z-index: 500;
+            align-items: center;
+            justify-content: center;
+            backdrop-filter: blur(4px);
+        }
+        .modal-overlay.active { display: flex; }
+        .modal {
+            background: var(--surface);
+            border: 1px solid var(--red);
+            border-radius: 4px;
+            padding: 2rem;
+            max-width: 400px;
+            width: 90%;
+            position: relative;
+        }
+        .modal::before { content:''; position:absolute; top:0; left:0; right:0; height:2px; background:var(--red); }
+        .modal h3 { font-family:var(--font-mono); color:var(--red); margin-bottom:0.75rem; }
+        .modal p { font-size:0.9rem; color:var(--muted); margin-bottom:1.5rem; }
+        .modal-actions { display:flex; gap:1rem; }
+
+        @media(max-width:640px) {
+            nav { padding:0 1rem; }
+            main { padding:2rem 1rem; }
+            .page-header h1 { font-size:1.6rem; }
+            footer { flex-direction:column; text-align:center; }
+        }
+    </style>
+</head>
+<body>
+
+{% with messages = get_flashed_messages(with_categories=true) %}
+  {% if messages %}
+  <div class="toast-container">
+    {% for category, message in messages %}
+      <div class="toast {{ category }}">{{ message }}</div>
+    {% endfor %}
+  </div>
+  {% endif %}
+{% endwith %}
+
+<nav>
+    <a href="/" class="nav-brand">XSS Shield</a>
+    <div class="nav-links">
+        <a href="/">Home</a>
+        <a href="/comments" style="color:var(--cyan);">Comments</a>
+        {% if session.get('admin') %}
+            <a href="/admin">Dashboard</a>
+            <a href="/logout">Logout</a>
+            <div class="attack-badge"><span class="pulse"></span>Admin Mode</div>
+        {% else %}
+            <a href="/login">Admin</a>
+        {% endif %}
+    </div>
+</nav>
+
+<!-- Delete confirmation modal -->
+<div class="modal-overlay" id="deleteModal">
+    <div class="modal">
+        <h3>⚠ Confirm Delete</h3>
+        <p>Are you sure you want to delete this comment? This action cannot be undone.</p>
+        <div class="modal-actions">
+            <form id="deleteForm" method="POST">
+                <button type="submit" class="btn btn-danger">Delete</button>
+            </form>
+            <button class="btn btn-ghost" onclick="closeModal()">Cancel</button>
+        </div>
+    </div>
+</div>
+
+<main>
+    <div class="page-header">
+        <div class="label">// User Submitted Data</div>
+        <h1>Comment <span>Feed</span></h1>
+    </div>
+
+    <div class="card">
+        {% if comments %}
+        <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:1.25rem; flex-wrap:wrap; gap:0.75rem;">
+            <div style="font-family:var(--font-mono); font-size:0.8rem; color:var(--muted);">
+                {{ comments|length }} entr{{ 'y' if comments|length == 1 else 'ies' }} in database
+            </div>
+            <a href="/" class="btn btn-ghost btn-sm">+ Add Comment</a>
+        </div>
+
+        <div class="comment-list">
+            {% for comment in comments %}
+            <div class="comment-item">
+                <span class="comment-icon">[{{ loop.index }}]</span>
+                <div class="comment-text">{{ comment[1] }}</div>
+                {% if session.get('admin') %}
+                <div class="comment-actions">
+                    <button
+                        class="btn btn-danger btn-sm"
+                        onclick="confirmDelete('/admin/delete-comment/{{ comment[0] }}')"
+                    >✕ Delete</button>
+                </div>
+                {% endif %}
+            </div>
+            {% endfor %}
+        </div>
+
+        {% else %}
+        <div class="empty-state">
+            <div class="big">◈</div>
+            <div style="color:var(--green); margin-bottom:0.5rem;">No comments yet</div>
+            <div style="font-size:0.82rem;">Be the first to submit a comment.</div>
+            <br>
+            <a href="/" class="btn btn-primary">Go to Input Form</a>
+        </div>
+        {% endif %}
+    </div>
+</main>
+
+<footer>
+    <div class="footer-student">
+        <strong><a href="https://maviashariff.github.io/MavsPortfolio/#home" target="_blank" rel="noopener noreferrer" style="color: inherit; text-decoration: none;">Mavia shariff</a></strong>
+        <span style="color:var(--border);">|</span>
+        XSS Detection System
+    </div>
+    <div class="footer-right"><span>2025–26</span></div>
+</footer>
+
+<script>
+    function confirmDelete(url) {
+        document.getElementById('deleteForm').action = url;
+        document.getElementById('deleteModal').classList.add('active');
+    }
+    function closeModal() {
+        document.getElementById('deleteModal').classList.remove('active');
+    }
+    document.getElementById('deleteModal').addEventListener('click', function(e) {
+        if (e.target === this) closeModal();
+    });
+    document.querySelectorAll('.toast').forEach(t => { setTimeout(() => t.remove(), 4500); });
+</script>
+</body>
+</html>

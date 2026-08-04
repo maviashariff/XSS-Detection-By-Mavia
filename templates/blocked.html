@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>XSS Shield — Blocked</title>
+    <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Rajdhani:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+        :root {
+            --bg: #060a10; --surface: #0d1520; --border: #1a2d45;
+            --green: #00ff88; --cyan: #00d4ff; --red: #ff3c5a;
+            --text: #c8d8e8; --muted: #4a6070;
+            --font-mono: 'Share Tech Mono', monospace;
+            --font-ui: 'Rajdhani', sans-serif;
+        }
+        body {
+            background: var(--bg); color: var(--text); font-family: var(--font-ui);
+            min-height: 100vh; display: flex; flex-direction: column;
+            background-image:
+                radial-gradient(ellipse 70% 50% at 50% 30%, rgba(255,60,90,0.08) 0%, transparent 60%),
+                repeating-linear-gradient(0deg, transparent, transparent 39px, rgba(255,60,90,0.02) 39px, rgba(255,60,90,0.02) 40px);
+        }
+        body::before {
+            content:''; position:fixed; inset:0;
+            background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,0,0,0.07) 2px,rgba(0,0,0,0.07) 4px);
+            pointer-events:none; z-index:9999;
+        }
+        nav {
+            background:rgba(13,21,32,0.95); border-bottom:1px solid var(--border);
+            padding:0 2rem; display:flex; align-items:center; justify-content:space-between;
+            height:60px; backdrop-filter:blur(10px);
+        }
+        .nav-brand { font-family:var(--font-mono); font-size:1.1rem; color:var(--green); text-decoration:none; text-shadow:0 0 10px rgba(0,255,136,0.5); }
+        .nav-brand::before { content:'⬡ '; }
+        .nav-links a { font-family:var(--font-ui); font-weight:600; font-size:0.85rem; color:var(--muted); text-decoration:none; letter-spacing:0.1em; text-transform:uppercase; transition:color 0.2s; }
+        .nav-links a:hover { color:var(--cyan); }
+
+        main { flex:1; display:flex; align-items:center; justify-content:center; padding:2rem 1rem; }
+        .blocked-box { width:100%; max-width:500px; text-align:center; }
+
+        .icon-wrap {
+            font-size:4rem;
+            display:block;
+            margin-bottom:1.5rem;
+            animation:flicker 2s infinite;
+        }
+        @keyframes flicker {
+            0%,95%,100% { filter:drop-shadow(0 0 15px rgba(255,60,90,0.8)); }
+            96%,99%     { filter:drop-shadow(0 0 4px rgba(255,60,90,0.3)); }
+        }
+
+        .card {
+            background:var(--surface); border:1px solid rgba(255,60,90,0.5);
+            border-radius:4px; padding:2.5rem; position:relative; overflow:hidden;
+        }
+        .card::before { content:''; position:absolute; top:0; left:0; right:0; height:2px; background:var(--red); }
+
+        .status-line {
+            font-family:var(--font-mono); font-size:0.75rem; color:var(--red);
+            letter-spacing:0.2em; text-transform:uppercase; margin-bottom:1rem;
+        }
+        h1 { font-family:var(--font-ui); font-size:2rem; font-weight:700; color:#fff; margin-bottom:0.75rem; }
+        h1 span { color:var(--red); }
+        p { font-family:var(--font-mono); font-size:0.82rem; color:var(--muted); line-height:1.7; margin-bottom:1.5rem; }
+
+        .info-box {
+            background:rgba(255,60,90,0.07); border:1px solid rgba(255,60,90,0.2);
+            border-radius:3px; padding:1rem; margin-bottom:1.5rem;
+            font-family:var(--font-mono); font-size:0.78rem; text-align:left;
+        }
+        .info-box .row { display:flex; gap:0.75rem; align-items:center; padding:0.2rem 0; color:var(--muted); }
+        .info-box .row span:first-child { color:var(--red); min-width:80px; }
+        .info-box .row span:last-child { color:var(--text); }
+
+        .btn-row { display:flex; gap:1rem; justify-content:center; flex-wrap:wrap; }
+        .btn { display:inline-flex; align-items:center; gap:0.4rem; padding:0.7rem 1.5rem; border-radius:3px; font-family:var(--font-ui); font-size:0.9rem; font-weight:600; letter-spacing:0.08em; text-transform:uppercase; cursor:pointer; border:none; text-decoration:none; transition:all 0.2s; }
+        .btn-primary { background:linear-gradient(135deg,#00cc6a,#00b55a); color:#000; box-shadow:0 0 20px rgba(0,255,136,0.2); }
+        .btn-primary:hover { box-shadow:0 0 30px rgba(0,255,136,0.4); transform:translateY(-1px); }
+        .btn-ghost { background:transparent; color:var(--muted); border:1px solid var(--border); }
+        .btn-ghost:hover { color:var(--text); border-color:var(--text); }
+
+        footer { background:rgba(13,21,32,0.8); border-top:1px solid var(--border); padding:1.2rem 2rem; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:0.5rem; }
+        .footer-student { font-family:var(--font-mono); font-size:0.78rem; color:var(--muted); display:flex; align-items:center; gap:1rem; }
+        .footer-student strong { color:var(--cyan); }
+        .footer-student .reg { font-size:0.72rem; background:rgba(0,212,255,0.08); border:1px solid rgba(0,212,255,0.2); border-radius:3px; padding:0.1rem 0.5rem; color:var(--cyan); }
+        .footer-right { font-family:var(--font-mono); font-size:0.72rem; color:var(--muted); }
+        .footer-right span { color:var(--green); }
+    </style>
+</head>
+<body>
+<nav>
+    <a href="/" class="nav-brand">XSS Shield</a>
+    <div class="nav-links">
+        <a href="/">Home</a>
+    </div>
+</nav>
+
+<main>
+    <div class="blocked-box">
+        <span class="icon-wrap">⛔</span>
+        <div class="card">
+            <div class="status-line">// THREAT NEUTRALIZED</div>
+            <h1>Input <span>Blocked</span></h1>
+            <p>A malicious payload was detected in your submission. The system has sanitized and logged this attempt for security review.</p>
+            <div class="info-box">
+                <div class="row"><span>STATUS</span><span>BLOCKED &amp; LOGGED</span></div>
+                <div class="row"><span>DETECTOR</span><span>Pattern Match + ML Model</span></div>
+                <div class="row"><span>ACTION</span><span>Input sanitized before storage</span></div>
+            </div>
+            <div class="btn-row">
+                <a href="/" class="btn btn-primary">← Try Again</a>
+                <a href="/comments" class="btn btn-ghost">View Comments</a>
+            </div>
+        </div>
+    </div>
+</main>
+
+<footer>
+    <div class="footer-student">
+        <strong><a href="https://maviashariff.github.io/MavsPortfolio/#home" target="_blank" rel="noopener noreferrer" style="color: inherit; text-decoration: none;">Mavia shariff</a></strong>
+        <span style="color:var(--border);">|</span>
+        XSS Detection System
+    </div>
+    <div class="footer-right"><span>2025–26</span></div>
+</footer>
+</body>
+</html>

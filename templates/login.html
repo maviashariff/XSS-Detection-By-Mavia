@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>XSS Shield — Admin Login</title>
+    <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Rajdhani:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+        :root {
+            --bg:        #060a10;
+            --surface:   #0d1520;
+            --border:    #1a2d45;
+            --green:     #00ff88;
+            --cyan:      #00d4ff;
+            --red:       #ff3c5a;
+            --yellow:    #ffcc00;
+            --text:      #c8d8e8;
+            --muted:     #4a6070;
+            --font-mono: 'Share Tech Mono', monospace;
+            --font-ui:   'Rajdhani', sans-serif;
+        }
+        body {
+            background: var(--bg);
+            color: var(--text);
+            font-family: var(--font-ui);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            background-image:
+                radial-gradient(ellipse 80% 60% at 50% 0%, rgba(0,212,255,0.1) 0%, transparent 65%),
+                repeating-linear-gradient(0deg, transparent, transparent 39px, rgba(0,255,136,0.03) 39px, rgba(0,255,136,0.03) 40px),
+                repeating-linear-gradient(90deg, transparent, transparent 39px, rgba(0,255,136,0.03) 39px, rgba(0,255,136,0.03) 40px);
+        }
+        body::before {
+            content: '';
+            position: fixed; inset: 0;
+            background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,0.07) 2px, rgba(0,0,0,0.07) 4px);
+            pointer-events: none; z-index: 9999;
+        }
+
+        nav {
+            background: rgba(13,21,32,0.95);
+            border-bottom: 1px solid var(--border);
+            padding: 0 2rem;
+            display: flex; align-items: center; justify-content: space-between;
+            height: 60px; backdrop-filter: blur(10px);
+        }
+        .nav-brand { font-family:var(--font-mono); font-size:1.1rem; color:var(--green); text-decoration:none; text-shadow:0 0 10px rgba(0,255,136,0.5); }
+        .nav-brand::before { content:'⬡ '; }
+        .nav-links { display:flex; gap:1.5rem; }
+        .nav-links a { font-family:var(--font-ui); font-weight:600; font-size:0.85rem; color:var(--muted); text-decoration:none; letter-spacing:0.1em; text-transform:uppercase; transition:color 0.2s; }
+        .nav-links a:hover { color:var(--cyan); }
+
+        main {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 2rem 1rem;
+        }
+
+        .login-box {
+            width: 100%;
+            max-width: 420px;
+        }
+
+        .login-header {
+            text-align: center;
+            margin-bottom: 2rem;
+        }
+        .login-header .shield {
+            font-size: 3rem;
+            display: block;
+            margin-bottom: 0.75rem;
+            filter: drop-shadow(0 0 15px rgba(0,212,255,0.4));
+        }
+        .login-header .label { font-family:var(--font-mono); font-size:0.75rem; color:var(--cyan); letter-spacing:0.2em; text-transform:uppercase; margin-bottom:0.4rem; }
+        .login-header h1 { font-family:var(--font-ui); font-size:1.8rem; font-weight:700; color:#fff; }
+        .login-header h1 span { color:var(--cyan); }
+
+        .card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            padding: 2.5rem;
+            position: relative;
+            overflow: hidden;
+        }
+        .card::before { content:''; position:absolute; top:0; left:0; right:0; height:2px; background:linear-gradient(90deg, var(--cyan), var(--green)); }
+
+        .form-group { margin-bottom: 1.25rem; }
+        label { display:block; font-family:var(--font-mono); font-size:0.78rem; color:var(--muted); letter-spacing:0.1em; text-transform:uppercase; margin-bottom:0.5rem; }
+        input[type="text"], input[type="password"] {
+            width:100%;
+            background:rgba(0,0,0,0.4);
+            border:1px solid var(--border);
+            border-radius:3px;
+            padding:0.8rem 1rem;
+            color:var(--text);
+            font-family:var(--font-mono);
+            font-size:0.95rem;
+            outline:none;
+            transition:border-color 0.2s, box-shadow 0.2s;
+        }
+        input:focus { border-color:var(--cyan); box-shadow:0 0 0 2px rgba(0,212,255,0.15); }
+
+        .btn-login {
+            width: 100%;
+            margin-top: 1.5rem;
+            padding: 0.9rem;
+            background: linear-gradient(135deg, #00cc6a, #00b55a);
+            color: #000;
+            border: none;
+            border-radius: 3px;
+            font-family: var(--font-ui);
+            font-size: 1rem;
+            font-weight: 700;
+            letter-spacing: 0.15em;
+            text-transform: uppercase;
+            cursor: pointer;
+            box-shadow: 0 0 20px rgba(0,255,136,0.25);
+            transition: all 0.2s;
+        }
+        .btn-login:hover { box-shadow:0 0 35px rgba(0,255,136,0.5); transform:translateY(-1px); }
+
+        .error-msg {
+            background: rgba(255,60,90,0.12);
+            border: 1px solid rgba(255,60,90,0.4);
+            border-radius: 3px;
+            padding: 0.75rem 1rem;
+            font-family: var(--font-mono);
+            font-size: 0.82rem;
+            color: var(--red);
+            margin-bottom: 1.25rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .back-link { display:block; text-align:center; margin-top:1.25rem; font-family:var(--font-mono); font-size:0.8rem; color:var(--muted); text-decoration:none; transition:color 0.2s; }
+        .back-link:hover { color:var(--cyan); }
+
+        /* Toast */
+        .toast-container { position:fixed; top:70px; right:1.5rem; z-index:1000; display:flex; flex-direction:column; gap:0.5rem; }
+        .toast { display:flex; align-items:center; gap:0.75rem; padding:0.85rem 1.25rem; border-radius:4px; font-family:var(--font-mono); font-size:0.82rem; min-width:280px; max-width:400px; animation:slideIn 0.3s ease, fadeOut 0.4s ease 4s forwards; box-shadow:0 4px 20px rgba(0,0,0,0.4); }
+        .toast.success { background:rgba(0,255,136,0.12); border:1px solid rgba(0,255,136,0.4); color:var(--green); }
+        .toast.error   { background:rgba(255,60,90,0.12); border:1px solid rgba(255,60,90,0.4); color:var(--red); }
+        @keyframes slideIn { from{transform:translateX(110%);opacity:0} to{transform:translateX(0);opacity:1} }
+        @keyframes fadeOut { from{opacity:1} to{opacity:0;transform:translateX(110%)} }
+
+        footer { background:rgba(13,21,32,0.8); border-top:1px solid var(--border); padding:1.2rem 2rem; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:0.5rem; }
+        .footer-student { font-family:var(--font-mono); font-size:0.78rem; color:var(--muted); display:flex; align-items:center; gap:1rem; }
+        .footer-student strong { color:var(--cyan); }
+        .footer-student .reg { font-size:0.72rem; background:rgba(0,212,255,0.08); border:1px solid rgba(0,212,255,0.2); border-radius:3px; padding:0.1rem 0.5rem; color:var(--cyan); }
+        .footer-right { font-family:var(--font-mono); font-size:0.72rem; color:var(--muted); }
+        .footer-right span { color:var(--green); }
+
+        @media(max-width:480px) { .card { padding:1.75rem; } }
+    </style>
+</head>
+<body>
+
+{% with messages = get_flashed_messages(with_categories=true) %}
+  {% if messages %}
+  <div class="toast-container">
+    {% for category, message in messages %}
+      <div class="toast {{ category }}">{{ message }}</div>
+    {% endfor %}
+  </div>
+  {% endif %}
+{% endwith %}
+
+<nav>
+    <a href="/" class="nav-brand">XSS Shield</a>
+    <div class="nav-links">
+        <a href="/">Home</a>
+        <a href="/comments">Comments</a>
+    </div>
+</nav>
+
+<main>
+    <div class="login-box">
+        <div class="login-header">
+            <span class="shield">🔒</span>
+            <div class="label">// Restricted Access</div>
+            <h1>Admin <span>Portal</span></h1>
+        </div>
+
+        <div class="card">
+            {% with messages = get_flashed_messages(with_categories=true) %}
+              {% for category, message in messages %}
+                {% if category == 'error' %}
+                  <div class="error-msg">⚠ {{ message }}</div>
+                {% endif %}
+              {% endfor %}
+            {% endwith %}
+
+            <form method="POST" autocomplete="off">
+                <div class="form-group">
+                    <label for="username">Username</label>
+                    <input type="text" id="username" name="username" placeholder="Enter username" required autofocus>
+                </div>
+                <div class="form-group">
+                    <label for="password">Password</label>
+                    <input type="password" id="password" name="password" placeholder="Enter password" required>
+                </div>
+                <button type="submit" class="btn-login">→ Authenticate</button>
+            </form>
+        </div>
+
+        <a href="/" class="back-link">← Return to Home</a>
+    </div>
+</main>
+
+<footer>
+    <div class="footer-student">
+        <strong><a href="https://maviashariff.github.io/MavsPortfolio/#home" target="_blank" rel="noopener noreferrer" style="color: inherit; text-decoration: none;">Mavia shariff</a></strong>
+        <span style="color:var(--border);">|</span>
+        XSS Detection System
+    </div>
+    <div class="footer-right"><span>2025–26</span></div>
+</footer>
+
+<script>
+    document.querySelectorAll('.toast').forEach(t => { setTimeout(() => t.remove(), 4500); });
+</script>
+</body>
+</html>

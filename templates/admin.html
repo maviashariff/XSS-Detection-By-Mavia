@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>XSS Shield — Security Dashboard</title>
+    <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Rajdhani:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+        :root {
+            --bg:        #060a10;
+            --surface:   #0d1520;
+            --surface2:  #111d2e;
+            --border:    #1a2d45;
+            --green:     #00ff88;
+            --cyan:      #00d4ff;
+            --red:       #ff3c5a;
+            --yellow:    #ffcc00;
+            --purple:    #a855f7;
+            --text:      #c8d8e8;
+            --muted:     #4a6070;
+            --font-mono: 'Share Tech Mono', monospace;
+            --font-ui:   'Rajdhani', sans-serif;
+        }
+        body {
+            background: var(--bg);
+            color: var(--text);
+            font-family: var(--font-ui);
+            font-size: 16px;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            background-image:
+                radial-gradient(ellipse 80% 50% at 50% -20%, rgba(0,212,255,0.08) 0%, transparent 60%),
+                repeating-linear-gradient(0deg, transparent, transparent 39px, rgba(0,255,136,0.03) 39px, rgba(0,255,136,0.03) 40px),
+                repeating-linear-gradient(90deg, transparent, transparent 39px, rgba(0,255,136,0.03) 39px, rgba(0,255,136,0.03) 40px);
+        }
+        body::before {
+            content: '';
+            position: fixed; inset: 0;
+            background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,0.07) 2px, rgba(0,0,0,0.07) 4px);
+            pointer-events: none; z-index: 9999;
+        }
+
+        /* NAV */
+        nav {
+            background: rgba(13,21,32,0.95);
+            border-bottom: 1px solid var(--border);
+            padding: 0 2rem;
+            display: flex; align-items: center; justify-content: space-between;
+            height: 60px; backdrop-filter: blur(10px);
+            position: sticky; top: 0; z-index: 100;
+        }
+        .nav-brand { font-family:var(--font-mono); font-size:1.1rem; color:var(--green); text-decoration:none; letter-spacing:0.05em; text-shadow:0 0 10px rgba(0,255,136,0.5); }
+        .nav-brand::before { content:'⬡ '; }
+        .nav-links { display:flex; align-items:center; gap:1.5rem; }
+        .nav-links a { font-family:var(--font-ui); font-weight:600; font-size:0.85rem; color:var(--muted); text-decoration:none; letter-spacing:0.1em; text-transform:uppercase; transition:color 0.2s; }
+        .nav-links a:hover { color:var(--cyan); }
+        .attack-badge { display:inline-flex; align-items:center; gap:0.4rem; background:rgba(255,60,90,0.15); border:1px solid rgba(255,60,90,0.4); border-radius:20px; padding:0.25rem 0.75rem; font-family:var(--font-mono); font-size:0.78rem; color:var(--red); }
+        .pulse { width:7px; height:7px; background:var(--red); border-radius:50%; animation:pulse 1.4s infinite; }
+        @keyframes pulse { 0%,100%{box-shadow:0 0 0 0 rgba(255,60,90,0.6)} 50%{box-shadow:0 0 0 5px rgba(255,60,90,0)} }
+
+        /* LAYOUT */
+        main { flex:1; max-width:1200px; width:100%; margin:0 auto; padding:3rem 1.5rem 2rem; }
+        .page-header { margin-bottom:2.5rem; }
+        .page-header .label { font-family:var(--font-mono); font-size:0.75rem; color:var(--cyan); letter-spacing:0.2em; text-transform:uppercase; margin-bottom:0.5rem; }
+        .page-header h1 { font-family:var(--font-ui); font-size:2.2rem; font-weight:700; color:#fff; }
+        .page-header h1 span { color:var(--red); }
+
+        /* STATS GRID */
+        .stats-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(160px,1fr)); gap:1rem; margin-bottom:2rem; }
+        .stat-card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            padding: 1.25rem;
+            position: relative;
+            overflow: hidden;
+            transition: transform 0.2s, border-color 0.2s;
+        }
+        .stat-card:hover { transform:translateY(-2px); border-color:var(--muted); }
+        .stat-card .accent { position:absolute; top:0; left:0; right:0; height:2px; }
+        .stat-card .num { font-family:var(--font-mono); font-size:2rem; font-weight:700; margin:0.25rem 0; }
+        .stat-card .lbl { font-family:var(--font-mono); font-size:0.7rem; letter-spacing:0.12em; text-transform:uppercase; color:var(--muted); }
+        .stat-card .icon { font-size:1.5rem; margin-bottom:0.25rem; }
+        .c-total  .accent { background: linear-gradient(90deg, var(--red), var(--yellow)); }
+        .c-total  .num  { color: var(--red); }
+        .c-script .accent { background: var(--red); }
+        .c-script .num  { color: var(--red); }
+        .c-img    .accent { background: var(--yellow); }
+        .c-img    .num  { color: var(--yellow); }
+        .c-js     .accent { background: var(--cyan); }
+        .c-js     .num  { color: var(--cyan); }
+        .c-other  .accent { background: var(--muted); }
+        .c-other  .num  { color: var(--text); }
+
+        /* GRID LAYOUT */
+        .dashboard-grid { display:grid; grid-template-columns:1fr 1fr; gap:1.5rem; margin-bottom:1.5rem; }
+        @media(max-width:768px) { .dashboard-grid { grid-template-columns:1fr; } }
+
+        /* CARD */
+        .card { background:var(--surface); border:1px solid var(--border); border-radius:4px; padding:1.5rem; position:relative; overflow:hidden; }
+        .card::before { content:''; position:absolute; top:0; left:0; right:0; height:2px; background:linear-gradient(90deg, var(--green), var(--cyan)); }
+        .card-title { font-family:var(--font-mono); font-size:0.8rem; color:var(--cyan); letter-spacing:0.15em; text-transform:uppercase; margin-bottom:1.25rem; }
+
+        /* TIMELINE */
+        .timeline { display:flex; flex-direction:column; gap:0.75rem; }
+        .timeline-item {
+            display:flex; gap:0.75rem; align-items:flex-start;
+            padding:0.75rem;
+            background:rgba(0,0,0,0.3);
+            border:1px solid var(--border);
+            border-radius:3px;
+            border-left: 3px solid var(--red);
+        }
+        .timeline-dot { width:8px; height:8px; border-radius:50%; background:var(--red); flex-shrink:0; margin-top:0.3rem; box-shadow:0 0 6px var(--red); }
+        .timeline-content { flex:1; }
+        .timeline-time { font-family:var(--font-mono); font-size:0.7rem; color:var(--muted); margin-bottom:0.25rem; }
+        .timeline-payload { font-family:var(--font-mono); font-size:0.8rem; color:var(--text); word-break:break-all; }
+        .no-data { font-family:var(--font-mono); font-size:0.82rem; color:var(--muted); text-align:center; padding:2rem; }
+
+        /* SEARCH */
+        .search-box {
+            width:100%;
+            background:rgba(0,0,0,0.4);
+            border:1px solid var(--border);
+            border-radius:3px;
+            padding:0.65rem 1rem;
+            color:var(--text);
+            font-family:var(--font-mono);
+            font-size:0.88rem;
+            outline:none;
+            margin-bottom:1rem;
+            transition:border-color 0.2s, box-shadow 0.2s;
+        }
+        .search-box:focus { border-color:var(--cyan); box-shadow:0 0 0 2px rgba(0,212,255,0.15); }
+        .search-box::placeholder { color:var(--muted); }
+
+        /* LOG TABLE */
+        .log-table-wrap { overflow-x:auto; max-height:350px; overflow-y:auto; }
+        .log-table-wrap::-webkit-scrollbar { width:6px; height:6px; }
+        .log-table-wrap::-webkit-scrollbar-track { background:rgba(0,0,0,0.2); }
+        .log-table-wrap::-webkit-scrollbar-thumb { background:var(--border); border-radius:3px; }
+        table { width:100%; border-collapse:collapse; font-family:var(--font-mono); font-size:0.8rem; }
+        thead th { padding:0.6rem 0.75rem; text-align:left; font-size:0.7rem; letter-spacing:0.12em; text-transform:uppercase; color:var(--muted); border-bottom:1px solid var(--border); position:sticky; top:0; background:var(--surface); }
+        tbody td { padding:0.6rem 0.75rem; border-bottom:1px solid rgba(26,45,69,0.5); color:var(--text); vertical-align:top; word-break:break-all; }
+        tbody tr:hover td { background:rgba(0,212,255,0.03); }
+        .log-idx { color:var(--muted); width:40px; }
+
+        /* TYPE TAG */
+        .tag { display:inline-block; font-family:var(--font-mono); font-size:0.65rem; padding:0.1rem 0.45rem; border-radius:2px; white-space:nowrap; }
+        .tag-script { background:rgba(255,60,90,0.15);  color:var(--red);    border:1px solid rgba(255,60,90,0.3); }
+        .tag-img    { background:rgba(255,204,0,0.15);  color:var(--yellow); border:1px solid rgba(255,204,0,0.3); }
+        .tag-js     { background:rgba(0,212,255,0.12);  color:var(--cyan);   border:1px solid rgba(0,212,255,0.3); }
+        .tag-other  { background:rgba(74,96,112,0.2);   color:var(--muted);  border:1px solid var(--border); }
+
+        /* BUTTONS */
+        .btn { display:inline-flex; align-items:center; gap:0.4rem; padding:0.65rem 1.5rem; border-radius:3px; font-family:var(--font-ui); font-size:0.85rem; font-weight:600; letter-spacing:0.08em; text-transform:uppercase; cursor:pointer; border:none; text-decoration:none; transition:all 0.2s; }
+        .btn-primary { background:linear-gradient(135deg,#00cc6a,#00b55a); color:#000; box-shadow:0 0 20px rgba(0,255,136,0.2); }
+        .btn-primary:hover { box-shadow:0 0 30px rgba(0,255,136,0.4); transform:translateY(-1px); }
+        .btn-danger { background:transparent; color:var(--red); border:1px solid rgba(255,60,90,0.4); }
+        .btn-danger:hover { background:rgba(255,60,90,0.1); border-color:var(--red); }
+        .btn-ghost { background:transparent; color:var(--muted); border:1px solid var(--border); }
+        .btn-ghost:hover { color:var(--text); border-color:var(--text); }
+        .btn-sm { padding:0.4rem 0.9rem; font-size:0.78rem; }
+        .btn-row { display:flex; gap:0.75rem; flex-wrap:wrap; margin-top:1rem; }
+
+        /* TOAST */
+        .toast-container { position:fixed; top:70px; right:1.5rem; z-index:1000; display:flex; flex-direction:column; gap:0.5rem; }
+        .toast { display:flex; align-items:center; gap:0.75rem; padding:0.85rem 1.25rem; border-radius:4px; font-family:var(--font-mono); font-size:0.82rem; min-width:280px; max-width:400px; animation:slideIn 0.3s ease, fadeOut 0.4s ease 4s forwards; box-shadow:0 4px 20px rgba(0,0,0,0.4); }
+        .toast.success { background:rgba(0,255,136,0.12); border:1px solid rgba(0,255,136,0.4); color:var(--green); }
+        .toast.warning { background:rgba(255,204,0,0.12); border:1px solid rgba(255,204,0,0.4); color:var(--yellow); }
+        .toast.error   { background:rgba(255,60,90,0.12); border:1px solid rgba(255,60,90,0.4);  color:var(--red); }
+        @keyframes slideIn { from{transform:translateX(110%);opacity:0} to{transform:translateX(0);opacity:1} }
+        @keyframes fadeOut { from{opacity:1;transform:translateX(0)} to{opacity:0;transform:translateX(110%)} }
+
+        /* MODAL */
+        .modal-overlay { display:none; position:fixed; inset:0; background:rgba(0,0,0,0.7); z-index:500; align-items:center; justify-content:center; backdrop-filter:blur(4px); }
+        .modal-overlay.active { display:flex; }
+        .modal { background:var(--surface); border:1px solid var(--red); border-radius:4px; padding:2rem; max-width:420px; width:90%; position:relative; }
+        .modal::before { content:''; position:absolute; top:0; left:0; right:0; height:2px; background:var(--red); }
+        .modal h3 { font-family:var(--font-mono); color:var(--red); margin-bottom:0.75rem; }
+        .modal p { font-size:0.9rem; color:var(--muted); margin-bottom:1.5rem; line-height:1.5; }
+        .modal-actions { display:flex; gap:1rem; }
+
+        /* CHART */
+        .chart-wrap { position:relative; height:220px; }
+
+        /* FOOTER */
+        footer { background:rgba(13,21,32,0.8); border-top:1px solid var(--border); padding:1.2rem 2rem; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:0.5rem; }
+        .footer-student { font-family:var(--font-mono); font-size:0.78rem; color:var(--muted); display:flex; align-items:center; gap:1rem; }
+        .footer-student strong { color:var(--cyan); }
+        .footer-student .reg { font-size:0.72rem; background:rgba(0,212,255,0.08); border:1px solid rgba(0,212,255,0.2); border-radius:3px; padding:0.1rem 0.5rem; color:var(--cyan); }
+        .footer-right { font-family:var(--font-mono); font-size:0.72rem; color:var(--muted); }
+        .footer-right span { color:var(--green); }
+
+        @media(max-width:640px) {
+            nav { padding:0 1rem; }
+            main { padding:2rem 1rem; }
+            .page-header h1 { font-size:1.6rem; }
+            footer { flex-direction:column; text-align:center; }
+        }
+    </style>
+</head>
+<body>
+
+{% with messages = get_flashed_messages(with_categories=true) %}
+  {% if messages %}
+  <div class="toast-container">
+    {% for category, message in messages %}
+      <div class="toast {{ category }}">{{ message }}</div>
+    {% endfor %}
+  </div>
+  {% endif %}
+{% endwith %}
+
+<!-- Confirmation Modals -->
+<div class="modal-overlay" id="clearCommentsModal">
+    <div class="modal">
+        <h3>⚠ Clear All Comments</h3>
+        <p>This will permanently delete <strong>all comments</strong> from the database. This action cannot be undone.</p>
+        <div class="modal-actions">
+            <form action="/admin/clear-comments" method="POST">
+                <button type="submit" class="btn btn-danger">Yes, Clear All</button>
+            </form>
+            <button class="btn btn-ghost" onclick="closeModal('clearCommentsModal')">Cancel</button>
+        </div>
+    </div>
+</div>
+
+<div class="modal-overlay" id="clearLogsModal">
+    <div class="modal">
+        <h3>⚠ Clear Attack Logs</h3>
+        <p>This will permanently erase <strong>all {{ total }} attack log entries</strong>. This action cannot be undone.</p>
+        <div class="modal-actions">
+            <form action="/admin/clear-logs" method="POST">
+                <button type="submit" class="btn btn-danger">Yes, Clear Logs</button>
+            </form>
+            <button class="btn btn-ghost" onclick="closeModal('clearLogsModal')">Cancel</button>
+        </div>
+    </div>
+</div>
+
+<nav>
+    <a href="/" class="nav-brand">XSS Shield</a>
+    <div class="nav-links">
+        <a href="/">Home</a>
+        <a href="/comments">Comments</a>
+        <a href="/admin" style="color:var(--cyan);">Dashboard</a>
+        <a href="/logout">Logout</a>
+        <div class="attack-badge">
+            <span class="pulse"></span>
+            {{ total }} blocked
+        </div>
+    </div>
+</nav>
+
+<main>
+
+    <div class="page-header">
+        <div class="label">// Admin — Security Operations Center</div>
+        <h1>Attack <span>Dashboard</span></h1>
+    </div>
+
+    <!-- STAT CARDS -->
+    <div class="stats-grid">
+        <div class="stat-card c-total">
+            <div class="accent"></div>
+            <div class="icon">🛡</div>
+            <div class="num">{{ total }}</div>
+            <div class="lbl">Total Blocked</div>
+        </div>
+        <div class="stat-card c-script">
+            <div class="accent"></div>
+            <div class="icon">📜</div>
+            <div class="num">{{ script_count }}</div>
+            <div class="lbl">&lt;script&gt; Tags</div>
+        </div>
+        <div class="stat-card c-img">
+            <div class="accent"></div>
+            <div class="icon">🖼</div>
+            <div class="num">{{ img_count }}</div>
+            <div class="lbl">&lt;img&gt; Events</div>
+        </div>
+        <div class="stat-card c-js">
+            <div class="accent"></div>
+            <div class="icon">⚡</div>
+            <div class="num">{{ js_count }}</div>
+            <div class="lbl">JS: URIs</div>
+        </div>
+        <div class="stat-card c-other">
+            <div class="accent"></div>
+            <div class="icon">◈</div>
+            <div class="num">{{ other_count }}</div>
+            <div class="lbl">Other Patterns</div>
+        </div>
+    </div>
+
+    <!-- CHART + TIMELINE GRID -->
+    <div class="dashboard-grid">
+
+        <!-- CHART -->
+        <div class="card">
+            <div class="card-title">// Attack Type Breakdown</div>
+            <div class="chart-wrap">
+                <canvas id="attackChart"></canvas>
+            </div>
+        </div>
+
+        <!-- RECENT ATTACKS TIMELINE -->
+        <div class="card">
+            <div class="card-title">// Recent Attack Timeline</div>
+            {% if recent_attacks %}
+            <div class="timeline">
+                {% for entry in recent_attacks %}
+                <div class="timeline-item">
+                    <span class="timeline-dot"></span>
+                    <div class="timeline-content">
+                        <div class="timeline-time">{{ entry[:23] }}</div>
+                        <div class="timeline-payload">
+                            {% if 'BLOCKED INPUT:' in entry %}
+                                {{ entry.split('BLOCKED INPUT:')[1].strip() }}
+                            {% else %}
+                                {{ entry.strip() }}
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="no-data">No attacks recorded yet.</div>
+            {% endif %}
+        </div>
+
+    </div>
+
+    <!-- FULL LOG TABLE -->
+    <div class="card" style="margin-bottom:1.5rem;">
+        <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:1rem; flex-wrap:wrap; gap:0.75rem;">
+            <div class="card-title" style="margin-bottom:0;">// Full Attack Log</div>
+            <span style="font-family:var(--font-mono); font-size:0.75rem; color:var(--muted);">{{ total }} entries</span>
+        </div>
+
+        <!-- Search -->
+        <input
+            type="text"
+            class="search-box"
+            id="logSearch"
+            placeholder="Search logs by keyword, date, or payload…"
+            oninput="filterLogs()"
+        >
+
+        {% if logs %}
+        <div class="log-table-wrap">
+            <table id="logTable">
+                <thead>
+                    <tr>
+                        <th class="log-idx">#</th>
+                        <th>Timestamp</th>
+                        <th>Type</th>
+                        <th>Payload</th>
+                    </tr>
+                </thead>
+                <tbody id="logBody">
+                    {% for log in logs %}
+                    {% set parts = log.strip().split(' - BLOCKED INPUT: ') %}
+                    <tr class="log-row" data-raw="{{ log.strip().lower() }}">
+                        <td class="log-idx">{{ loop.index }}</td>
+                        <td>{{ parts[0] if parts|length > 1 else '—' }}</td>
+                        <td>
+                            {% if parts|length > 1 %}
+                                {% set p = parts[1].lower() %}
+                                {% if '<script' in p %}
+                                    <span class="tag tag-script">&lt;script&gt;</span>
+                                {% elif '<img' in p %}
+                                    <span class="tag tag-img">&lt;img&gt;</span>
+                                {% elif 'javascript:' in p %}
+                                    <span class="tag tag-js">javascript:</span>
+                                {% else %}
+                                    <span class="tag tag-other">other</span>
+                                {% endif %}
+                            {% endif %}
+                        </td>
+                        <td>{{ parts[1] if parts|length > 1 else log.strip() }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="no-data">No attack logs recorded.</div>
+        {% endif %}
+
+        <div class="btn-row">
+            <button class="btn btn-danger btn-sm" onclick="openModal('clearLogsModal')">✕ Clear All Logs</button>
+            <button class="btn btn-danger btn-sm" onclick="openModal('clearCommentsModal')">✕ Clear All Comments</button>
+            <a href="/comments" class="btn btn-ghost btn-sm">View Comments</a>
+        </div>
+    </div>
+
+</main>
+
+<footer>
+    <div class="footer-student">
+        <strong><a href="https://maviashariff.github.io/MavsPortfolio/#home" target="_blank" rel="noopener noreferrer" style="color: inherit; text-decoration: none;">Mavia shariff</a></strong>
+        <span style="color:var(--border);">|</span>
+        XSS Detection System
+    </div>
+    <div class="footer-right"><span>2025–26</span></div>
+</footer>
+
+<script>
+    // Chart
+    const ctx = document.getElementById('attackChart').getContext('2d');
+    new Chart(ctx, {
+        type: 'bar',
+        data: {
+            labels: ['<script>', '<img>', 'javascript:', 'Other'],
+            datasets: [{
+                label: 'Attacks Blocked',
+                data: [{{ script_count }}, {{ img_count }}, {{ js_count }}, {{ other_count }}],
+                backgroundColor: [
+                    'rgba(255,60,90,0.6)',
+                    'rgba(255,204,0,0.6)',
+                    'rgba(0,212,255,0.6)',
+                    'rgba(74,96,112,0.4)',
+                ],
+                borderColor: [
+                    'rgba(255,60,90,1)',
+                    'rgba(255,204,0,1)',
+                    'rgba(0,212,255,1)',
+                    'rgba(74,96,112,0.8)',
+                ],
+                borderWidth: 1,
+                borderRadius: 3,
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: { display: false }
+            },
+            scales: {
+                x: {
+                    ticks: { color: '#4a6070', font: { family: "'Share Tech Mono', monospace", size: 11 } },
+                    grid: { color: 'rgba(26,45,69,0.6)' },
+                    border: { color: 'rgba(26,45,69,0.6)' }
+                },
+                y: {
+                    ticks: { color: '#4a6070', font: { family: "'Share Tech Mono', monospace", size: 11 }, stepSize: 1 },
+                    grid: { color: 'rgba(26,45,69,0.6)' },
+                    border: { color: 'rgba(26,45,69,0.6)' },
+                    beginAtZero: true
+                }
+            }
+        }
+    });
+
+    // Log search / filter
+    function filterLogs() {
+        const q = document.getElementById('logSearch').value.toLowerCase().trim();
+        const rows = document.querySelectorAll('#logBody .log-row');
+        let visible = 0;
+        rows.forEach(row => {
+            const match = !q || row.dataset.raw.includes(q);
+            row.style.display = match ? '' : 'none';
+            if (match) visible++;
+        });
+        // Update count display
+        document.querySelector('.card-title + span, [style*="0.75rem"]');
+    }
+
+    // Modal helpers
+    function openModal(id) { document.getElementById(id).classList.add('active'); }
+    function closeModal(id) { document.getElementById(id).classList.remove('active'); }
+    document.querySelectorAll('.modal-overlay').forEach(m => {
+        m.addEventListener('click', e => { if (e.target === m) m.classList.remove('active'); });
+    });
+
+    // Auto dismiss toasts
+    document.querySelectorAll('.toast').forEach(t => { setTimeout(() => t.remove(), 4500); });
+</script>
+
+</body>
+</html>

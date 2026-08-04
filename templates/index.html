@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>XSS Shield — Home</title>
+    <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Rajdhani:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        /* ── GLOBAL RESET & VARIABLES ── */
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+        :root {
+            --bg:        #060a10;
+            --surface:   #0d1520;
+            --border:    #1a2d45;
+            --green:     #00ff88;
+            --cyan:      #00d4ff;
+            --red:       #ff3c5a;
+            --yellow:    #ffcc00;
+            --text:      #c8d8e8;
+            --muted:     #4a6070;
+            --font-mono: 'Share Tech Mono', monospace;
+            --font-ui:   'Rajdhani', sans-serif;
+        }
+
+        body {
+            background: var(--bg);
+            color: var(--text);
+            font-family: var(--font-ui);
+            font-size: 16px;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            background-image:
+                radial-gradient(ellipse 80% 50% at 50% -20%, rgba(0,212,255,0.08) 0%, transparent 60%),
+                repeating-linear-gradient(0deg, transparent, transparent 39px, rgba(0,255,136,0.03) 39px, rgba(0,255,136,0.03) 40px),
+                repeating-linear-gradient(90deg, transparent, transparent 39px, rgba(0,255,136,0.03) 39px, rgba(0,255,136,0.03) 40px);
+        }
+
+        /* ── SCANLINE OVERLAY ── */
+        body::before {
+            content: '';
+            position: fixed;
+            inset: 0;
+            background: repeating-linear-gradient(
+                0deg,
+                transparent,
+                transparent 2px,
+                rgba(0,0,0,0.07) 2px,
+                rgba(0,0,0,0.07) 4px
+            );
+            pointer-events: none;
+            z-index: 9999;
+        }
+
+        /* ── NAVBAR ── */
+        nav {
+            background: rgba(13,21,32,0.95);
+            border-bottom: 1px solid var(--border);
+            padding: 0 2rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            height: 60px;
+            backdrop-filter: blur(10px);
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+        .nav-brand {
+            font-family: var(--font-mono);
+            font-size: 1.1rem;
+            color: var(--green);
+            text-decoration: none;
+            letter-spacing: 0.05em;
+            text-shadow: 0 0 10px rgba(0,255,136,0.5);
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+        .nav-brand::before { content: '⬡'; font-size: 1.3rem; }
+        .nav-links { display: flex; align-items: center; gap: 1.5rem; }
+        .nav-links a {
+            font-family: var(--font-ui);
+            font-weight: 600;
+            font-size: 0.85rem;
+            color: var(--muted);
+            text-decoration: none;
+            letter-spacing: 0.1em;
+            text-transform: uppercase;
+            transition: color 0.2s;
+            position: relative;
+        }
+        .nav-links a::after {
+            content: '';
+            position: absolute;
+            bottom: -4px; left: 0;
+            width: 0; height: 1px;
+            background: var(--cyan);
+            transition: width 0.2s;
+        }
+        .nav-links a:hover { color: var(--cyan); }
+        .nav-links a:hover::after { width: 100%; }
+
+        /* Attack counter badge */
+        .attack-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
+            background: rgba(255,60,90,0.15);
+            border: 1px solid rgba(255,60,90,0.4);
+            border-radius: 20px;
+            padding: 0.25rem 0.75rem;
+            font-family: var(--font-mono);
+            font-size: 0.78rem;
+            color: var(--red);
+        }
+        .attack-badge .pulse {
+            width: 7px; height: 7px;
+            background: var(--red);
+            border-radius: 50%;
+            animation: pulse 1.4s infinite;
+        }
+        @keyframes pulse {
+            0%, 100% { opacity: 1; box-shadow: 0 0 0 0 rgba(255,60,90,0.6); }
+            50%       { opacity: 0.7; box-shadow: 0 0 0 5px rgba(255,60,90,0); }
+        }
+
+        /* ── MAIN CONTENT ── */
+        main {
+            flex: 1;
+            max-width: 960px;
+            width: 100%;
+            margin: 0 auto;
+            padding: 3rem 1.5rem 2rem;
+        }
+
+        /* ── PAGE HEADER ── */
+        .page-header {
+            margin-bottom: 2.5rem;
+        }
+        .page-header .label {
+            font-family: var(--font-mono);
+            font-size: 0.75rem;
+            color: var(--cyan);
+            letter-spacing: 0.2em;
+            text-transform: uppercase;
+            margin-bottom: 0.5rem;
+        }
+        .page-header h1 {
+            font-family: var(--font-ui);
+            font-size: 2.2rem;
+            font-weight: 700;
+            color: #fff;
+            line-height: 1.1;
+        }
+        .page-header h1 span { color: var(--green); }
+
+        /* ── CARD ── */
+        .card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            padding: 2rem;
+            position: relative;
+            overflow: hidden;
+        }
+        .card::before {
+            content: '';
+            position: absolute;
+            top: 0; left: 0; right: 0;
+            height: 2px;
+            background: linear-gradient(90deg, var(--green), var(--cyan));
+        }
+
+        /* ── FORM ELEMENTS ── */
+        label {
+            display: block;
+            font-family: var(--font-mono);
+            font-size: 0.8rem;
+            color: var(--muted);
+            letter-spacing: 0.1em;
+            text-transform: uppercase;
+            margin-bottom: 0.5rem;
+        }
+        input[type="text"],
+        input[type="password"],
+        textarea {
+            width: 100%;
+            background: rgba(0,0,0,0.4);
+            border: 1px solid var(--border);
+            border-radius: 3px;
+            padding: 0.75rem 1rem;
+            color: var(--text);
+            font-family: var(--font-mono);
+            font-size: 0.95rem;
+            outline: none;
+            transition: border-color 0.2s, box-shadow 0.2s;
+        }
+        input:focus, textarea:focus {
+            border-color: var(--cyan);
+            box-shadow: 0 0 0 2px rgba(0,212,255,0.15);
+        }
+
+        /* ── BUTTONS ── */
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
+            padding: 0.65rem 1.5rem;
+            border-radius: 3px;
+            font-family: var(--font-ui);
+            font-size: 0.9rem;
+            font-weight: 600;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            cursor: pointer;
+            border: none;
+            text-decoration: none;
+            transition: all 0.2s;
+        }
+        .btn-primary {
+            background: linear-gradient(135deg, #00cc6a, #00b55a);
+            color: #000;
+            box-shadow: 0 0 20px rgba(0,255,136,0.2);
+        }
+        .btn-primary:hover {
+            box-shadow: 0 0 30px rgba(0,255,136,0.4);
+            transform: translateY(-1px);
+        }
+        .btn-danger {
+            background: transparent;
+            color: var(--red);
+            border: 1px solid rgba(255,60,90,0.4);
+        }
+        .btn-danger:hover {
+            background: rgba(255,60,90,0.1);
+            border-color: var(--red);
+        }
+        .btn-ghost {
+            background: transparent;
+            color: var(--muted);
+            border: 1px solid var(--border);
+        }
+        .btn-ghost:hover {
+            color: var(--text);
+            border-color: var(--text);
+        }
+        .btn-sm { padding: 0.4rem 0.9rem; font-size: 0.78rem; }
+
+        /* ── TOAST NOTIFICATIONS ── */
+        .toast-container {
+            position: fixed;
+            top: 70px;
+            right: 1.5rem;
+            z-index: 1000;
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+        }
+        .toast {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            padding: 0.85rem 1.25rem;
+            border-radius: 4px;
+            font-family: var(--font-mono);
+            font-size: 0.82rem;
+            min-width: 280px;
+            max-width: 400px;
+            animation: slideIn 0.3s ease, fadeOut 0.4s ease 4s forwards;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.4);
+        }
+        .toast.success {
+            background: rgba(0,255,136,0.12);
+            border: 1px solid rgba(0,255,136,0.4);
+            color: var(--green);
+        }
+        .toast.warning {
+            background: rgba(255,204,0,0.12);
+            border: 1px solid rgba(255,204,0,0.4);
+            color: var(--yellow);
+        }
+        .toast.error {
+            background: rgba(255,60,90,0.12);
+            border: 1px solid rgba(255,60,90,0.4);
+            color: var(--red);
+        }
+        @keyframes slideIn {
+            from { transform: translateX(110%); opacity: 0; }
+            to   { transform: translateX(0);    opacity: 1; }
+        }
+        @keyframes fadeOut {
+            from { opacity: 1; transform: translateX(0); }
+            to   { opacity: 0; transform: translateX(110%); }
+        }
+
+        /* ── FOOTER ── */
+        footer {
+            background: rgba(13,21,32,0.8);
+            border-top: 1px solid var(--border);
+            padding: 1.2rem 2rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+        }
+        .footer-student {
+            font-family: var(--font-mono);
+            font-size: 0.78rem;
+            color: var(--muted);
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+        .footer-student strong { color: var(--cyan); }
+        .footer-student .reg {
+            font-size: 0.72rem;
+            background: rgba(0,212,255,0.08);
+            border: 1px solid rgba(0,212,255,0.2);
+            border-radius: 3px;
+            padding: 0.1rem 0.5rem;
+            color: var(--cyan);
+        }
+        .footer-right {
+            font-family: var(--font-mono);
+            font-size: 0.72rem;
+            color: var(--muted);
+        }
+        .footer-right span { color: var(--green); }
+
+        /* ── UTILITY ── */
+        .divider {
+            border: none;
+            border-top: 1px solid var(--border);
+            margin: 1.5rem 0;
+        }
+        .tag {
+            display: inline-block;
+            font-family: var(--font-mono);
+            font-size: 0.7rem;
+            padding: 0.15rem 0.5rem;
+            border-radius: 2px;
+            letter-spacing: 0.05em;
+        }
+        .tag-script  { background: rgba(255,60,90,0.15);   color: var(--red);    border: 1px solid rgba(255,60,90,0.3); }
+        .tag-img     { background: rgba(255,204,0,0.15);   color: var(--yellow); border: 1px solid rgba(255,204,0,0.3); }
+        .tag-js      { background: rgba(0,212,255,0.12);   color: var(--cyan);   border: 1px solid rgba(0,212,255,0.3); }
+        .tag-other   { background: rgba(200,216,232,0.08); color: var(--muted);  border: 1px solid var(--border); }
+
+        /* ── RESPONSIVE ── */
+        @media (max-width: 640px) {
+            nav { padding: 0 1rem; }
+            .nav-links { gap: 1rem; }
+            main { padding: 2rem 1rem; }
+            .page-header h1 { font-size: 1.6rem; }
+            footer { flex-direction: column; text-align: center; }
+        }
+    </style>
+</head>
+<body>
+
+<!-- TOAST NOTIFICATIONS -->
+{% with messages = get_flashed_messages(with_categories=true) %}
+  {% if messages %}
+  <div class="toast-container">
+    {% for category, message in messages %}
+      <div class="toast {{ category }}">{{ message }}</div>
+    {% endfor %}
+  </div>
+  {% endif %}
+{% endwith %}
+
+<!-- NAVBAR -->
+<nav>
+    <a href="/" class="nav-brand">XSS Shield</a>
+    <div class="nav-links">
+        <a href="/">Home</a>
+        <a href="/comments">Comments</a>
+        {% if session.get('admin') %}
+            <a href="/admin">Dashboard</a>
+            <a href="/logout">Logout</a>
+        {% else %}
+            <a href="/login">Admin</a>
+        {% endif %}
+        {% if session.get('admin') %}
+        <div class="attack-badge" id="attackBadge">
+            <span class="pulse"></span>
+            <span id="attackCount">…</span> blocked
+        </div>
+        {% endif %}
+    </div>
+</nav>
+
+<main>
+
+    <!-- PAGE HEADER -->
+    <div class="page-header">
+        <div class="label">// XSS Detection System</div>
+        <h1><span>Submit</span> a Comment</h1>
+    </div>
+
+    <!-- INPUT CARD -->
+    <div class="card">
+        <form action="/submit" method="POST" id="commentForm">
+            <label for="user_input">Input Payload</label>
+            <input
+                type="text"
+                id="user_input"
+                name="user_input"
+                placeholder="Type your comment here…"
+                autocomplete="off"
+                maxlength="500"
+                required
+            >
+            <div style="margin-top:0.4rem; font-family:var(--font-mono); font-size:0.75rem; color:var(--muted); text-align:right;">
+                <span id="charCount">0</span> / 500
+            </div>
+            <div style="margin-top:1.5rem; display:flex; gap:1rem; align-items:center; flex-wrap:wrap;">
+                <button type="submit" class="btn btn-primary">Submit →</button>
+                <a href="/comments" class="btn btn-ghost">View Comments</a>
+            </div>
+        </form>
+    </div>
+
+    <!-- INFO CARDS -->
+    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:1rem; margin-top:1.5rem;">
+        <div class="card" style="padding:1.25rem;">
+            <div style="font-family:var(--font-mono); font-size:0.7rem; color:var(--muted); letter-spacing:0.1em; text-transform:uppercase; margin-bottom:0.5rem;">Protection Layer</div>
+            <div style="font-family:var(--font-ui); font-weight:700; color:var(--green); font-size:1.1rem;">Pattern + ML</div>
+            <div style="font-size:0.82rem; color:var(--muted); margin-top:0.25rem;">Dual-layer detection active</div>
+        </div>
+        <div class="card" style="padding:1.25rem;">
+            <div style="font-family:var(--font-mono); font-size:0.7rem; color:var(--muted); letter-spacing:0.1em; text-transform:uppercase; margin-bottom:0.5rem;">Defense Status</div>
+            <div style="font-family:var(--font-ui); font-weight:700; color:var(--cyan); font-size:1.1rem;">● ONLINE</div>
+            <div style="font-size:0.82rem; color:var(--muted); margin-top:0.25rem;">All systems operational</div>
+        </div>
+        <div class="card" style="padding:1.25rem;">
+            <div style="font-family:var(--font-mono); font-size:0.7rem; color:var(--muted); letter-spacing:0.1em; text-transform:uppercase; margin-bottom:0.5rem;">Sanitization</div>
+            <div style="font-family:var(--font-ui); font-weight:700; color:var(--yellow); font-size:1.1rem;">HTML Escape</div>
+            <div style="font-size:0.82rem; color:var(--muted); margin-top:0.25rem;">Regex + html.escape()</div>
+        </div>
+    </div>
+
+</main>
+
+<!-- FOOTER -->
+<footer>
+    <div class="footer-student">
+        <strong><a href="https://maviashariff.github.io/MavsPortfolio/#home" target="_blank" rel="noopener noreferrer" style="color: inherit; text-decoration: none;">Mavia shariff</a></strong>
+        <span style="color:var(--border);">|</span>
+        XSS Detection System
+    </div>
+    <div class="footer-right">
+        <span>2025–26</span>
+    </div>
+</footer>
+
+<script>
+    // Character counter
+    const input = document.getElementById('user_input');
+    const counter = document.getElementById('charCount');
+    input.addEventListener('input', () => {
+        const len = input.value.length;
+        counter.textContent = len;
+        counter.style.color = len > 450 ? 'var(--red)' : len > 350 ? 'var(--yellow)' : 'var(--muted)';
+    });
+
+    // Auto-dismiss toasts
+    document.querySelectorAll('.toast').forEach(t => {
+        setTimeout(() => t.remove(), 4500);
+    });
+</script>
+
+</body>
+</html>
